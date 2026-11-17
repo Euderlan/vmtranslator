@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/
+venv/
+env/
+
+# IDEs e Sistema
+.vscode/
+.idea/
+*.swp
+.DS_Store
+
+# Saídas de teste do CPU Emulator
+*.out
