@@ -15,3 +15,7 @@ env/
 
 # Saídas de teste do CPU Emulator
 *.out
+
+# Arquivos gerados na tradução e execução de testes
+*.asm
+*.out
