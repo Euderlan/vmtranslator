@@ -1,5 +1,12 @@
 from pathlib import Path
 
+SEGMENT_POINTERS = {
+    "local": "LCL",
+    "argument": "ARG",
+    "this": "THIS",
+    "that": "THAT",
+}
+
 
 class CodeWriter:
     """Traduz comandos da VM para Assembly Hack e grava no arquivo .asm."""
@@ -20,32 +27,32 @@ class CodeWriter:
     def _write_lines(self, lines: list[str]) -> None:
         self.file.write("\n".join(lines) + "\n")
 
+    def _push_d_to_stack(self) -> list[str]:
+        return [
+            "@SP",
+            "A=M",
+            "M=D",
+            "@SP",
+            "M=M+1",
+        ]
+
+    def _pop_stack_to_d(self) -> list[str]:
+        return [
+            "@SP",
+            "AM=M-1",
+            "D=M",
+        ]
+
     def write_arithmetic(self, command: str) -> None:
         self.write_comment(command)
 
         if command == "add":
-            self._write_lines([
-                "@SP",
-                "AM=M-1",
-                "D=M",
-                "A=A-1",
-                "M=D+M",
-            ])
+            self._write_lines(["@SP", "AM=M-1", "D=M", "A=A-1", "M=D+M"])
         elif command == "sub":
             # Topo é y, abaixo é x -> calcula x - y
-            self._write_lines([
-                "@SP",
-                "AM=M-1",
-                "D=M",
-                "A=A-1",
-                "M=M-D",
-            ])
+            self._write_lines(["@SP", "AM=M-1", "D=M", "A=A-1", "M=M-D"])
         elif command == "neg":
-            self._write_lines([
-                "@SP",
-                "A=M-1",
-                "M=-M",
-            ])
+            self._write_lines(["@SP", "A=M-1", "M=-M"])
         elif command in {"eq", "gt", "lt"}:
             jump_map = {"eq": "JEQ", "gt": "JGT", "lt": "JLT"}
             jump = jump_map[command]
@@ -75,27 +82,11 @@ class CodeWriter:
                 f"({end_label})",
             ])
         elif command == "and":
-            self._write_lines([
-                "@SP",
-                "AM=M-1",
-                "D=M",
-                "A=A-1",
-                "M=D&M",
-            ])
+            self._write_lines(["@SP", "AM=M-1", "D=M", "A=A-1", "M=D&M"])
         elif command == "or":
-            self._write_lines([
-                "@SP",
-                "AM=M-1",
-                "D=M",
-                "A=A-1",
-                "M=D|M",
-            ])
+            self._write_lines(["@SP", "AM=M-1", "D=M", "A=A-1", "M=D|M"])
         elif command == "not":
-            self._write_lines([
-                "@SP",
-                "A=M-1",
-                "M=!M",
-            ])
+            self._write_lines(["@SP", "A=M-1", "M=!M"])
         else:
             raise ValueError(f"Comando aritmético/lógico inválido: '{command}'.")
 
@@ -106,20 +97,90 @@ class CodeWriter:
         self.write_comment(f"push {segment} {index}")
 
         if segment == "constant":
+            self._write_lines([f"@{index}", "D=A", *self._push_d_to_stack()])
+        elif segment in SEGMENT_POINTERS:
+            base = SEGMENT_POINTERS[segment]
             self._write_lines([
+                f"@{base}",
+                "D=M",
                 f"@{index}",
-                "D=A",
-                "@SP",
-                "A=M",
-                "M=D",
-                "@SP",
-                "M=M+1",
+                "A=D+A",
+                "D=M",
+                *self._push_d_to_stack(),
+            ])
+        elif segment == "temp":
+            if index > 7:
+                raise ValueError(f"Índice inválido para temp (esperado 0..7): {index}")
+            self._write_lines([
+                f"@{5 + index}",
+                "D=M",
+                *self._push_d_to_stack(),
+            ])
+        elif segment == "pointer":
+            if index not in {0, 1}:
+                raise ValueError(f"Índice inválido para pointer (esperado 0 ou 1): {index}")
+            target = "THIS" if index == 0 else "THAT"
+            self._write_lines([
+                f"@{target}",
+                "D=M",
+                *self._push_d_to_stack(),
+            ])
+        elif segment == "static":
+            self._write_lines([
+                f"@{self.file_name}.{index}",
+                "D=M",
+                *self._push_d_to_stack(),
             ])
         else:
-            raise NotImplementedError(f"Segmento '{segment}' ainda não implementado.")
+            raise ValueError(f"Segmento de memória inválido: '{segment}'.")
 
     def write_pop(self, segment: str, index: int) -> None:
-        raise NotImplementedError(f"Pop para '{segment}' ainda não implementado.")
+        if index < 0:
+            raise ValueError(f"Índice negativo não permitido: {index}")
+        if segment == "constant":
+            raise ValueError("Não é permitido executar 'pop constant'.")
+
+        self.write_comment(f"pop {segment} {index}")
+
+        if segment in SEGMENT_POINTERS:
+            base = SEGMENT_POINTERS[segment]
+            self._write_lines([
+                f"@{base}",
+                "D=M",
+                f"@{index}",
+                "D=D+A",
+                "@R13",
+                "M=D",
+                *self._pop_stack_to_d(),
+                "@R13",
+                "A=M",
+                "M=D",
+            ])
+        elif segment == "temp":
+            if index > 7:
+                raise ValueError(f"Índice inválido para temp (esperado 0..7): {index}")
+            self._write_lines([
+                *self._pop_stack_to_d(),
+                f"@{5 + index}",
+                "M=D",
+            ])
+        elif segment == "pointer":
+            if index not in {0, 1}:
+                raise ValueError(f"Índice inválido para pointer (esperado 0 ou 1): {index}")
+            target = "THIS" if index == 0 else "THAT"
+            self._write_lines([
+                *self._pop_stack_to_d(),
+                f"@{target}",
+                "M=D",
+            ])
+        elif segment == "static":
+            self._write_lines([
+                *self._pop_stack_to_d(),
+                f"@{self.file_name}.{index}",
+                "M=D",
+            ])
+        else:
+            raise ValueError(f"Segmento de memória inválido: '{segment}'.")
 
     def close(self) -> None:
         if self.file and not self.file.closed:
