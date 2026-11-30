@@ -28,3 +28,59 @@ def test_code_writer_unique_comparison_labels(tmp_path):
     output = asm_file.read_text(encoding="utf-8")
     assert "(TRUE_EQ_0)" in output
     assert "(TRUE_EQ_1)" in output
+
+
+def test_code_writer_label_and_goto(tmp_path):
+    asm_file = tmp_path / "Flow.asm"
+    cw = CodeWriter(asm_file)
+
+    cw.set_file_name("Flow")
+    cw.write_label("LOOP")
+    cw.write_goto("LOOP")
+    cw.close()
+
+    output = asm_file.read_text(encoding="utf-8")
+
+    assert "(Flow$LOOP)" in output
+    assert "@Flow$LOOP" in output
+    assert "0;JMP" in output
+
+
+def test_code_writer_if_goto(tmp_path):
+    asm_file = tmp_path / "Conditional.asm"
+    cw = CodeWriter(asm_file)
+
+    cw.set_file_name("Conditional")
+    cw.write_if("END")
+    cw.close()
+
+    output = asm_file.read_text(encoding="utf-8")
+
+    assert "@SP" in output
+    assert "AM=M-1" in output
+    assert "D=M" in output
+    assert "@Conditional$END" in output
+    assert "D;JNE" in output
+
+
+def test_code_writer_labels_are_scoped_by_function(tmp_path):
+    asm_file = tmp_path / "Scopes.asm"
+    cw = CodeWriter(asm_file)
+
+    cw.set_file_name("Scopes")
+
+    cw.write_label("LOOP")
+
+    cw.current_function = "Main.first"
+    cw.write_label("LOOP")
+
+    cw.current_function = "Main.second"
+    cw.write_label("LOOP")
+
+    cw.close()
+
+    output = asm_file.read_text(encoding="utf-8")
+
+    assert "(Scopes$LOOP)" in output
+    assert "(Main.first$LOOP)" in output
+    assert "(Main.second$LOOP)" in output

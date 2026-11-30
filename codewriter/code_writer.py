@@ -16,6 +16,8 @@ class CodeWriter:
         self.file = self.output_path.open("w", encoding="utf-8")
         self.file_name = self.output_path.stem
         self.label_counter = 0
+        self.current_function: str | None = None
+
 
     def set_file_name(self, file_name: str) -> None:
         """Define o nome base do arquivo .vm atual (sem extensão) para símbolos static."""
@@ -23,6 +25,44 @@ class CodeWriter:
 
     def write_comment(self, text: str) -> None:
         self.file.write(f"// {text}\n")
+
+
+    def _scoped_label(self, label: str) -> str:
+        """Gera um label com escopo da função ou do arquivo atual."""
+        scope = self.current_function or self.file_name
+        return f"{scope}${label}"
+
+    def write_label(self, label: str) -> None:
+        """Declara um label no Assembly Hack."""
+        scoped_label = self._scoped_label(label)
+
+        self.write_comment(f"label {label}")
+        self._write_lines([f"({scoped_label})"])
+
+    def write_goto(self, label: str) -> None:
+        """Realiza um salto incondicional para um label."""
+        scoped_label = self._scoped_label(label)
+
+        self.write_comment(f"goto {label}")
+        self._write_lines([
+            f"@{scoped_label}",
+            "0;JMP",
+        ])
+
+    def write_if(self, label: str) -> None:
+        """Salta para um label se o topo da pilha for diferente de zero."""
+        scoped_label = self._scoped_label(label)
+
+        self.write_comment(f"if-goto {label}")
+        self._write_lines([
+            *self._pop_stack_to_d(),
+            f"@{scoped_label}",
+            "D;JNE",
+        ])
+
+
+
+
 
     def _write_lines(self, lines: list[str]) -> None:
         self.file.write("\n".join(lines) + "\n")
