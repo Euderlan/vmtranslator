@@ -78,6 +78,61 @@ class CodeWriter:
                 *self._push_d_to_stack(),
             ])
 
+    def write_call(self, function_name: str, num_args: int) -> None:
+        """Gera o código Assembly para chamar uma função."""
+        if num_args < 0:
+            raise ValueError(
+                "A quantidade de argumentos não pode ser negativa."
+            )
+
+        uid = self.label_counter
+        self.label_counter += 1
+        return_label = f"RETURN_{uid}"
+
+        self.write_comment(f"call {function_name} {num_args}")
+
+        # Empilha o endereço de retorno.
+        self._write_lines([
+            f"@{return_label}",
+            "D=A",
+            *self._push_d_to_stack(),
+        ])
+
+        # Salva o contexto da função atual.
+        for segment in ["LCL", "ARG", "THIS", "THAT"]:
+            self._write_lines([
+                f"@{segment}",
+                "D=M",
+                *self._push_d_to_stack(),
+            ])
+
+        # ARG = SP - 5 - num_args
+        self._write_lines([
+            "@SP",
+            "D=M",
+            "@5",
+            "D=D-A",
+            f"@{num_args}",
+            "D=D-A",
+            "@ARG",
+            "M=D",
+        ])
+
+        # LCL = SP
+        self._write_lines([
+            "@SP",
+            "D=M",
+            "@LCL",
+            "M=D",
+        ])
+
+        # Transfere a execução para a função chamada.
+        self._write_lines([
+            f"@{function_name}",
+            "0;JMP",
+            f"({return_label})",
+        ])
+
     def _write_lines(self, lines: list[str]) -> None:
         self.file.write("\n".join(lines) + "\n")
 

@@ -126,3 +126,49 @@ def test_code_writer_function_rejects_negative_locals(tmp_path):
         pass
     finally:
         cw.close()
+def test_code_writer_call_generates_function_call(tmp_path):
+    asm_file = tmp_path / "Call.asm"
+    cw = CodeWriter(asm_file)
+
+    cw.write_call("SimpleFunction.test", 2)
+    cw.close()
+
+    output = asm_file.read_text(encoding="utf-8")
+
+    assert "@RETURN_0" in output
+    assert "(RETURN_0)" in output
+    assert "@LCL" in output
+    assert "@ARG" in output
+    assert "@THIS" in output
+    assert "@THAT" in output
+    assert "@5" in output
+    assert "@2" in output
+    assert "@SimpleFunction.test" in output
+    assert "0;JMP" in output
+
+
+def test_code_writer_call_generates_unique_return_labels(tmp_path):
+    asm_file = tmp_path / "Call.asm"
+    cw = CodeWriter(asm_file)
+
+    cw.write_call("Main.first", 0)
+    cw.write_call("Main.second", 1)
+    cw.close()
+
+    output = asm_file.read_text(encoding="utf-8")
+
+    assert "(RETURN_0)" in output
+    assert "(RETURN_1)" in output
+
+
+def test_code_writer_call_rejects_negative_arguments(tmp_path):
+    asm_file = tmp_path / "Call.asm"
+    cw = CodeWriter(asm_file)
+
+    try:
+        cw.write_call("Main.main", -1)
+        assert False, "Deveria rejeitar quantidade negativa de argumentos."
+    except ValueError:
+        pass
+    finally:
+        cw.close()
