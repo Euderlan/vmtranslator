@@ -1,3 +1,4 @@
+
 from codewriter import CodeWriter
 
 
@@ -85,6 +86,7 @@ def test_code_writer_labels_are_scoped_by_function(tmp_path):
     assert "(Main.first$LOOP)" in output
     assert "(Main.second$LOOP)" in output
 
+
 def test_code_writer_function_without_locals(tmp_path):
     asm_file = tmp_path / "Function.asm"
     cw = CodeWriter(asm_file)
@@ -126,6 +128,8 @@ def test_code_writer_function_rejects_negative_locals(tmp_path):
         pass
     finally:
         cw.close()
+
+
 def test_code_writer_call_generates_function_call(tmp_path):
     asm_file = tmp_path / "Call.asm"
     cw = CodeWriter(asm_file)
@@ -172,6 +176,8 @@ def test_code_writer_call_rejects_negative_arguments(tmp_path):
         pass
     finally:
         cw.close()
+
+
 def test_code_writer_return_restores_caller_context(tmp_path):
     asm_file = tmp_path / "Return.asm"
     cw = CodeWriter(asm_file)
@@ -208,3 +214,19 @@ def test_code_writer_return_restores_segments_in_correct_order(tmp_path):
 
     assert that_position < this_position < arg_position < lcl_position
     assert output.endswith("@R14\nA=M\n0;JMP\n")
+
+
+def test_code_writer_init_sets_stack_pointer_and_calls_sys_init(tmp_path):
+    asm_file = tmp_path / "Bootstrap.asm"
+    cw = CodeWriter(asm_file)
+
+    cw.write_init()
+    cw.close()
+
+    output = asm_file.read_text(encoding="utf-8")
+
+    assert "// bootstrap" in output
+    assert "@256\nD=A\n@SP\nM=D\n" in output
+    assert "// call Sys.init 0" in output
+    assert "@Sys.init" in output
+    assert "(RETURN_0)" in output

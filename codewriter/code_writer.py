@@ -78,6 +78,21 @@ class CodeWriter:
                 *self._push_d_to_stack(),
             ])
 
+    def write_init(self) -> None:
+        """Inicializa a pilha e chama a função Sys.init."""
+        self.write_comment("bootstrap")
+
+        # SP = 256
+        self._write_lines([
+            "@256",
+            "D=A",
+            "@SP",
+            "M=D",
+        ])
+
+        # Inicia a execução do programa.
+        self.write_call("Sys.init", 0)
+
     def write_call(self, function_name: str, num_args: int) -> None:
         """Gera o código Assembly para chamar uma função."""
         if num_args < 0:
