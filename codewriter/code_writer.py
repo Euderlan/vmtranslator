@@ -133,6 +133,60 @@ class CodeWriter:
             f"({return_label})",
         ])
 
+    def write_return(self) -> None:
+        """Gera o código Assembly para retornar de uma função."""
+        self.write_comment("return")
+
+        # FRAME = LCL (guarda o quadro atual em R13).
+        self._write_lines([
+            "@LCL",
+            "D=M",
+            "@R13",
+            "M=D",
+        ])
+
+        # RET = *(FRAME - 5) (guarda o endereço de retorno em R14).
+        self._write_lines([
+            "@5",
+            "A=D-A",
+            "D=M",
+            "@R14",
+            "M=D",
+        ])
+
+        # *ARG = pop() (coloca o resultado no lugar do argumento 0).
+        self._write_lines([
+            *self._pop_stack_to_d(),
+            "@ARG",
+            "A=M",
+            "M=D",
+        ])
+
+        # SP = ARG + 1.
+        self._write_lines([
+            "@ARG",
+            "D=M+1",
+            "@SP",
+            "M=D",
+        ])
+
+        # Restaura THAT, THIS, ARG e LCL.
+        for segment in ["THAT", "THIS", "ARG", "LCL"]:
+            self._write_lines([
+                "@R13",
+                "AM=M-1",
+                "D=M",
+                f"@{segment}",
+                "M=D",
+            ])
+
+        # Vai para o endereço de retorno.
+        self._write_lines([
+            "@R14",
+            "A=M",
+            "0;JMP",
+        ])
+
     def _write_lines(self, lines: list[str]) -> None:
         self.file.write("\n".join(lines) + "\n")
 

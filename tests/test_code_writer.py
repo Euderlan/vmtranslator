@@ -172,3 +172,39 @@ def test_code_writer_call_rejects_negative_arguments(tmp_path):
         pass
     finally:
         cw.close()
+def test_code_writer_return_restores_caller_context(tmp_path):
+    asm_file = tmp_path / "Return.asm"
+    cw = CodeWriter(asm_file)
+
+    cw.write_return()
+    cw.close()
+
+    output = asm_file.read_text(encoding="utf-8")
+
+    assert "// return" in output
+    assert "@LCL" in output
+    assert "@R13" in output
+    assert "@R14" in output
+    assert "@ARG" in output
+    assert "@SP" in output
+    assert "@THAT" in output
+    assert "@THIS" in output
+    assert "0;JMP" in output
+
+
+def test_code_writer_return_restores_segments_in_correct_order(tmp_path):
+    asm_file = tmp_path / "Return.asm"
+    cw = CodeWriter(asm_file)
+
+    cw.write_return()
+    cw.close()
+
+    output = asm_file.read_text(encoding="utf-8")
+
+    that_position = output.rfind("@THAT")
+    this_position = output.rfind("@THIS")
+    arg_position = output.rfind("@ARG")
+    lcl_position = output.rfind("@LCL")
+
+    assert that_position < this_position < arg_position < lcl_position
+    assert output.endswith("@R14\nA=M\n0;JMP\n")
