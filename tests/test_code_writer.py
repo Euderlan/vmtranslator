@@ -84,3 +84,45 @@ def test_code_writer_labels_are_scoped_by_function(tmp_path):
     assert "(Scopes$LOOP)" in output
     assert "(Main.first$LOOP)" in output
     assert "(Main.second$LOOP)" in output
+
+def test_code_writer_function_without_locals(tmp_path):
+    asm_file = tmp_path / "Function.asm"
+    cw = CodeWriter(asm_file)
+
+    cw.write_function("Main.main", 0)
+    cw.close()
+
+    output = asm_file.read_text(encoding="utf-8")
+
+    assert "(Main.main)" in output
+    assert cw.current_function == "Main.main"
+    assert "@SP" not in output
+
+
+def test_code_writer_function_initializes_local_variables(tmp_path):
+    asm_file = tmp_path / "Function.asm"
+    cw = CodeWriter(asm_file)
+
+    cw.write_function("SimpleFunction.test", 2)
+    cw.close()
+
+    output = asm_file.read_text(encoding="utf-8")
+
+    assert "(SimpleFunction.test)" in output
+    assert output.count("@0") == 2
+    assert output.count("M=M+1") == 2
+    assert output.count("M=D") == 2
+    assert cw.current_function == "SimpleFunction.test"
+
+
+def test_code_writer_function_rejects_negative_locals(tmp_path):
+    asm_file = tmp_path / "Function.asm"
+    cw = CodeWriter(asm_file)
+
+    try:
+        cw.write_function("Main.main", -1)
+        assert False, "Deveria rejeitar quantidade negativa de variáveis locais."
+    except ValueError:
+        pass
+    finally:
+        cw.close()

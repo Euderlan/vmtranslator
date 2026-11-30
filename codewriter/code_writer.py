@@ -1,3 +1,4 @@
+
 from pathlib import Path
 
 SEGMENT_POINTERS = {
@@ -18,14 +19,12 @@ class CodeWriter:
         self.label_counter = 0
         self.current_function: str | None = None
 
-
     def set_file_name(self, file_name: str) -> None:
-        """Define o nome base do arquivo .vm atual (sem extensão) para símbolos static."""
+        """Define o nome base do arquivo .vm atual para símbolos static."""
         self.file_name = Path(file_name).stem
 
     def write_comment(self, text: str) -> None:
         self.file.write(f"// {text}\n")
-
 
     def _scoped_label(self, label: str) -> str:
         """Gera um label com escopo da função ou do arquivo atual."""
@@ -60,9 +59,24 @@ class CodeWriter:
             "D;JNE",
         ])
 
+    def write_function(self, name: str, num_locals: int) -> None:
+        """Declara uma função e inicializa suas variáveis locais com zero."""
+        if num_locals < 0:
+            raise ValueError(
+                "A quantidade de variáveis locais não pode ser negativa."
+            )
 
+        self.current_function = name
 
+        self.write_comment(f"function {name} {num_locals}")
+        self._write_lines([f"({name})"])
 
+        for _ in range(num_locals):
+            self._write_lines([
+                "@0",
+                "D=A",
+                *self._push_d_to_stack(),
+            ])
 
     def _write_lines(self, lines: list[str]) -> None:
         self.file.write("\n".join(lines) + "\n")
