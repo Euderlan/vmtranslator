@@ -1,3 +1,4 @@
+
 import sys
 from pathlib import Path
 
@@ -16,10 +17,30 @@ def translate_file(vm_path: Path, writer: CodeWriter) -> None:
 
         if cmd_type == CommandType.C_ARITHMETIC:
             writer.write_arithmetic(parser.arg1())
+
         elif cmd_type == CommandType.C_PUSH:
             writer.write_push(parser.arg1(), parser.arg2())
+
         elif cmd_type == CommandType.C_POP:
             writer.write_pop(parser.arg1(), parser.arg2())
+
+        elif cmd_type == CommandType.C_LABEL:
+            writer.write_label(parser.arg1())
+
+        elif cmd_type == CommandType.C_GOTO:
+            writer.write_goto(parser.arg1())
+
+        elif cmd_type == CommandType.C_IF:
+            writer.write_if(parser.arg1())
+
+        elif cmd_type == CommandType.C_FUNCTION:
+            writer.write_function(parser.arg1(), parser.arg2())
+
+        elif cmd_type == CommandType.C_CALL:
+            writer.write_call(parser.arg1(), parser.arg2())
+
+        elif cmd_type == CommandType.C_RETURN:
+            writer.write_return()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -37,12 +58,15 @@ def main(argv: list[str] | None = None) -> int:
         if input_path.suffix != ".vm":
             print("Erro: o arquivo de entrada deve ter extensão .vm", file=sys.stderr)
             return 1
+
         output_path = input_path.with_suffix(".asm")
         writer = CodeWriter(output_path)
+
         try:
             translate_file(input_path, writer)
         finally:
             writer.close()
+
         print(f"Arquivo gerado com sucesso: {output_path}")
         return 0
 
