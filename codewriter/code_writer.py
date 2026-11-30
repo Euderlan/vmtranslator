@@ -1,3 +1,4 @@
+
 from pathlib import Path
 
 SEGMENT_POINTERS = {
@@ -16,13 +17,190 @@ class CodeWriter:
         self.file = self.output_path.open("w", encoding="utf-8")
         self.file_name = self.output_path.stem
         self.label_counter = 0
+        self.current_function: str | None = None
 
     def set_file_name(self, file_name: str) -> None:
-        """Define o nome base do arquivo .vm atual (sem extensão) para símbolos static."""
+        """Define o nome base do arquivo .vm atual para símbolos static."""
         self.file_name = Path(file_name).stem
 
     def write_comment(self, text: str) -> None:
         self.file.write(f"// {text}\n")
+
+    def _scoped_label(self, label: str) -> str:
+        """Gera um label com escopo da função ou do arquivo atual."""
+        scope = self.current_function or self.file_name
+        return f"{scope}${label}"
+
+    def write_label(self, label: str) -> None:
+        """Declara um label no Assembly Hack."""
+        scoped_label = self._scoped_label(label)
+
+        self.write_comment(f"label {label}")
+        self._write_lines([f"({scoped_label})"])
+
+    def write_goto(self, label: str) -> None:
+        """Realiza um salto incondicional para um label."""
+        scoped_label = self._scoped_label(label)
+
+        self.write_comment(f"goto {label}")
+        self._write_lines([
+            f"@{scoped_label}",
+            "0;JMP",
+        ])
+
+    def write_if(self, label: str) -> None:
+        """Salta para um label se o topo da pilha for diferente de zero."""
+        scoped_label = self._scoped_label(label)
+
+        self.write_comment(f"if-goto {label}")
+        self._write_lines([
+            *self._pop_stack_to_d(),
+            f"@{scoped_label}",
+            "D;JNE",
+        ])
+
+    def write_function(self, name: str, num_locals: int) -> None:
+        """Declara uma função e inicializa suas variáveis locais com zero."""
+        if num_locals < 0:
+            raise ValueError(
+                "A quantidade de variáveis locais não pode ser negativa."
+            )
+
+        self.current_function = name
+
+        self.write_comment(f"function {name} {num_locals}")
+        self._write_lines([f"({name})"])
+
+        for _ in range(num_locals):
+            self._write_lines([
+                "@0",
+                "D=A",
+                *self._push_d_to_stack(),
+            ])
+
+    def write_init(self) -> None:
+        """Inicializa a pilha e chama a função Sys.init."""
+        self.write_comment("bootstrap")
+
+        # SP = 256
+        self._write_lines([
+            "@256",
+            "D=A",
+            "@SP",
+            "M=D",
+        ])
+
+        # Inicia a execução do programa.
+        self.write_call("Sys.init", 0)
+
+    def write_call(self, function_name: str, num_args: int) -> None:
+        """Gera o código Assembly para chamar uma função."""
+        if num_args < 0:
+            raise ValueError(
+                "A quantidade de argumentos não pode ser negativa."
+            )
+
+        uid = self.label_counter
+        self.label_counter += 1
+        return_label = f"RETURN_{uid}"
+
+        self.write_comment(f"call {function_name} {num_args}")
+
+        # Empilha o endereço de retorno.
+        self._write_lines([
+            f"@{return_label}",
+            "D=A",
+            *self._push_d_to_stack(),
+        ])
+
+        # Salva o contexto da função atual.
+        for segment in ["LCL", "ARG", "THIS", "THAT"]:
+            self._write_lines([
+                f"@{segment}",
+                "D=M",
+                *self._push_d_to_stack(),
+            ])
+
+        # ARG = SP - 5 - num_args
+        self._write_lines([
+            "@SP",
+            "D=M",
+            "@5",
+            "D=D-A",
+            f"@{num_args}",
+            "D=D-A",
+            "@ARG",
+            "M=D",
+        ])
+
+        # LCL = SP
+        self._write_lines([
+            "@SP",
+            "D=M",
+            "@LCL",
+            "M=D",
+        ])
+
+        # Transfere a execução para a função chamada.
+        self._write_lines([
+            f"@{function_name}",
+            "0;JMP",
+            f"({return_label})",
+        ])
+
+    def write_return(self) -> None:
+        """Gera o código Assembly para retornar de uma função."""
+        self.write_comment("return")
+
+        # FRAME = LCL (guarda o quadro atual em R13).
+        self._write_lines([
+            "@LCL",
+            "D=M",
+            "@R13",
+            "M=D",
+        ])
+
+        # RET = *(FRAME - 5) (guarda o endereço de retorno em R14).
+        self._write_lines([
+            "@5",
+            "A=D-A",
+            "D=M",
+            "@R14",
+            "M=D",
+        ])
+
+        # *ARG = pop() (coloca o resultado no lugar do argumento 0).
+        self._write_lines([
+            *self._pop_stack_to_d(),
+            "@ARG",
+            "A=M",
+            "M=D",
+        ])
+
+        # SP = ARG + 1.
+        self._write_lines([
+            "@ARG",
+            "D=M+1",
+            "@SP",
+            "M=D",
+        ])
+
+        # Restaura THAT, THIS, ARG e LCL.
+        for segment in ["THAT", "THIS", "ARG", "LCL"]:
+            self._write_lines([
+                "@R13",
+                "AM=M-1",
+                "D=M",
+                f"@{segment}",
+                "M=D",
+            ])
+
+        # Vai para o endereço de retorno.
+        self._write_lines([
+            "@R14",
+            "A=M",
+            "0;JMP",
+        ])
 
     def _write_lines(self, lines: list[str]) -> None:
         self.file.write("\n".join(lines) + "\n")
